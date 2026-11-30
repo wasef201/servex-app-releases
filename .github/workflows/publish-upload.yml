@@ -1,0 +1,37 @@
+name: Publish an uploaded build
+
+# A build pushed by hand to a branch `upload/<tag>` (holding servex.apk, notes.md and title.txt) becomes a release
+# here, and the branch is then deleted so the APK does not stay in a branch. The usual path is the servex-mobile-app
+# workflow, which creates releases directly; this one is for a build made on a developer machine.
+
+on:
+  push:
+    branches: ['upload/**']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${BRANCH#upload/}"
+          title="$(cat title.txt)"
+          numbered="servex-${tag#v}.apk"
+          cp servex.apk "$numbered"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target main --title "$title" \
+            --notes-file notes.md --latest servex.apk "$numbered"
+          echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the upload branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
